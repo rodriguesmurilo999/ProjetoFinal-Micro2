@@ -1,6 +1,12 @@
-# Testes unitários — sincronismo e detecção de colisão
+# Testes unitários — integridade de mensagens
 
-Testes para a implementação integrada das funcionalidades anteriores com detecção de transmissão simultânea. Os resultados ainda não foram medidos.
+Testes para os quadros com tamanho e checksum, mantendo os testes de sincronismo e colisão das etapas anteriores. Os resultados ainda não foram medidos.
+
+## Formato do quadro
+
+`[0x7E][tamanho][payload][checksum]`
+
+O checksum é o XOR do byte de tamanho com todos os bytes do payload. Por exemplo, para o payload `A`: `0x7E 0x01 0x41 0x40`.
 
 ## Condições
 
@@ -13,46 +19,60 @@ Testes para a implementação integrada das funcionalidades anteriores com detec
 | Firmware A | PlatformIO `frdm_kl25z` |
 | Firmware B | PlatformIO `frdm_kl25z_b` |
 
-O LED verde indica transmissão, o azul recepção e o vermelho uma linha completa recebida. Em colisão, o vermelho permanece aceso e os LEDs verde/azul apagam. Uma nova pressão de botão sincroniza os papéis e limpa a indicação de colisão.
+O LED vermelho pisca brevemente para um quadro íntegro. Um quadro com checksum inválido ou incompleto mantém o LED vermelho aceso por mais tempo. Colisão continua indicada por LED vermelho constante, com LEDs verde e azul apagados.
 
-## TU-COL-01 — Detectar transmissão simultânea
+## TU-INT-01 — Receber quadro íntegro
 
-**Pré-condições:** Firmware desta etapa gravado nas duas placas; TX/RX e GND conectados.
+**Pré-condições:** Placa receptora no modo RX, sem colisão; UART de teste configurada para 115200 baud, 8N1.
 
 **Etapas:**
-1. Ligar a placa A.
-2. Aguardar aproximadamente 5 segundos e ligar a placa B.
-3. Após mais aproximadamente 5 segundos, observar os LEDs e as mensagens.
+1. Enviar `0x7E 0x01 0x41 0x40` para a UART da placa.
+2. Observar o LED vermelho.
 
-**Resultado esperado:** As placas entram em transmissão ao mesmo tempo, recebem dados uma da outra, interrompem as mensagens pendentes e indicam colisão com LED vermelho aceso e LEDs verde/azul apagados.
+**Resultado esperado:** O quadro é aceito e o LED vermelho pisca brevemente.
 
 | Resultado observado | Situação | Evidência |
 |---|---|---|
 |  | Não executado |  |
 
-## TU-COL-02 — Sair da colisão com o botão
+## TU-INT-02 — Detectar checksum inválido
 
-**Pré-condições:** TU-COL-01 deixou as placas no estado de colisão.
+**Pré-condições:** Placa receptora no modo RX.
 
 **Etapas:**
-1. Pressionar o botão PTB0 de apenas uma das placas.
-2. Observar os LEDs e as mensagens recebidas.
+1. Enviar `0x7E 0x01 0x41 0x41` (checksum incorreto para o payload `A`).
+2. Observar o LED vermelho.
 
-**Resultado esperado:** A placa cujo botão foi pressionado passa a transmitir; a outra passa a receber. O LED vermelho de colisão apaga e o receptor sinaliza as linhas completas recebidas.
+**Resultado esperado:** O quadro é rejeitado e o LED vermelho permanece aceso por mais tempo do que no teste de quadro íntegro.
 
 | Resultado observado | Situação | Evidência |
 |---|---|---|
 |  | Não executado |  |
 
-## TU-COL-03 — Regressão do sincronismo e da comunicação-base
+## TU-INT-03 — Detectar quadro incompleto
 
-**Pré-condições:** As placas estão fora do estado de colisão e conectadas.
+**Pré-condições:** Placa receptora no modo RX.
 
 **Etapas:**
-1. Pressionar o botão da placa A e depois o da placa B em testes separados.
-2. Observar os LEDs, as mensagens e as alternâncias de 5 segundos.
+1. Enviar `0x7E 0x03 0x41` sem completar o payload nem enviar checksum.
+2. Aguardar pelo menos 250 ms e observar o LED vermelho.
 
-**Resultado esperado:** Cada botão sincroniza a placa correspondente como transmissora e a outra como receptora; as mensagens e a alternância periódica continuam funcionando sem indicação falsa de colisão.
+**Resultado esperado:** O receptor descarta o quadro incompleto após o timeout e sinaliza falha de integridade com um pulso vermelho mais longo.
+
+| Resultado observado | Situação | Evidência |
+|---|---|---|
+|  | Não executado |  |
+
+## TU-INT-04 — Regressão de sincronismo e colisão
+
+**Pré-condições:** Firmwares desta etapa gravados nas duas placas.
+
+**Etapas:**
+1. Sincronizar as placas pressionando cada botão em execuções separadas.
+2. Confirmar recepção de mensagens íntegras nos dois sentidos.
+3. Provocar uma colisão conforme o teste de sistema e depois sincronizar novamente.
+
+**Resultado esperado:** O sincronismo e a detecção/recuperação de colisão continuam funcionando, e os quadros íntegros voltam a ser recebidos após a sincronização.
 
 | Resultado observado | Situação | Evidência |
 |---|---|---|
@@ -60,4 +80,4 @@ O LED verde indica transmissão, o azul recepção e o vermelho uma linha comple
 
 ## Resultado
 
-Registrar versão do firmware, resultados observados e caminhos das evidências. Esta etapa ainda não testa verificação de integridade.
+Registrar versão do firmware, resultados observados e caminhos das evidências. Não considerar os resultados acima aprovados antes da execução.

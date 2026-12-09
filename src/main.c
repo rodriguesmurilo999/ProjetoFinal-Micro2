@@ -32,6 +32,16 @@
 #define PIN_BOTAO 0
 #define CMD_TX_PLACA_A 0xF1
 #define CMD_TX_PLACA_B 0xF2
+#define INICIO_PACOTE 0x7E
+#define MAX_PAYLOAD 32
+#define TIMEOUT_PACOTE_RX_MS 250
+
+typedef enum {
+    RX_ESPERANDO_INICIO,
+    RX_LENDO_TAMANHO,
+    RX_LENDO_PAYLOAD,
+    RX_LENDO_CHECKSUM
+} estado_rx_t;
 
 static const struct gpio_dt_spec led_rx =
     GPIO_DT_SPEC_GET(LED_RX_NODE, gpios);
@@ -56,6 +66,13 @@ static volatile bool tx_byte_pendente;
 static uint32_t inicio_modo;
 static uint32_t proximo_envio;
 static volatile uint32_t ultimo_byte_rx;
+static estado_rx_t estado_rx = RX_ESPERANDO_INICIO;
+static uint8_t rx_tamanho;
+static uint8_t rx_indice;
+static uint8_t rx_checksum;
+static uint32_t ultimo_byte_pacote;
+static bool led_atividade_aceso;
+static uint32_t led_atividade_ate;
 static volatile bool modo_tx =
 #if IDENTIFICACAO_PLACA == PLACA_A
     true;
@@ -75,6 +92,31 @@ static void atualizar_leds_modo(void)
     gpio_pin_set_dt(&led_rx, !colisao && !modo_tx);
 }
 
+static void resetar_receptor_pacote(void)
+{
+    estado_rx = RX_ESPERANDO_INICIO;
+    rx_tamanho = 0;
+    rx_indice = 0;
+    rx_checksum = 0;
+}
+
+static void sinalizar_integridade(bool valido, uint32_t agora)
+{
+    led_atividade_aceso = true;
+    led_atividade_ate = agora + (valido ? 150 : 600);
+}
+
+static uint8_t calcular_checksum(uint8_t tamanho, const uint8_t *dados)
+{
+    uint8_t checksum = tamanho;
+
+    for (uint8_t i = 0; i < tamanho; i++) {
+        checksum ^= dados[i];
+    }
+
+    return checksum;
+}
+
 static bool eh_comando_sincronismo(uint8_t byte)
 {
     return byte == CMD_TX_PLACA_A || byte == CMD_TX_PLACA_B;
@@ -90,6 +132,7 @@ static void definir_transmissor(uint8_t placa_tx, uint32_t agora)
     modo_tx = (placa_tx == IDENTIFICACAO_PLACA);
     inicio_modo = agora;
     proximo_envio = agora;
+    resetar_receptor_pacote();
     atualizar_leds_modo();
 
     if (estava_em_colisao && !erro_sistema) {
@@ -99,16 +142,31 @@ static void definir_transmissor(uint8_t placa_tx, uint32_t agora)
 
 static int enfileirar_mensagem(void)
 {
+    uint8_t tamanho = (uint8_t)(sizeof(mensagem) - 1);
+    uint8_t pacote[MAX_PAYLOAD + 3];
+
+    if (tamanho == 0 || tamanho > MAX_PAYLOAD) {
+        erro_sistema = true;
+        return -EINVAL;
+    }
+
     if (colisao || colisao_detectada) {
         return -EBUSY;
     }
 
-    for (size_t i = 0; i < sizeof(mensagem) - 1; i++) {
+    pacote[0] = INICIO_PACOTE;
+    pacote[1] = tamanho;
+    for (uint8_t i = 0; i < tamanho; i++) {
+        pacote[i + 2] = mensagem[i];
+    }
+    pacote[tamanho + 2] = calcular_checksum(tamanho, &pacote[2]);
+
+    for (size_t i = 0; i < (size_t)tamanho + 3; i++) {
         if (colisao || colisao_detectada) {
             return -EBUSY;
         }
 
-        if (k_msgq_put(&tx_queue, &mensagem[i], K_NO_WAIT) != 0) {
+        if (k_msgq_put(&tx_queue, &pacote[i], K_NO_WAIT) != 0) {
             erro_sistema = true;
             return -ENOSPC;
         }
@@ -154,6 +212,97 @@ static void entrar_em_colisao(void)
     k_msgq_purge(&tx_queue);
     tx_byte_pendente = false;
     atualizar_leds_modo();
+}
+
+static void processar_byte_rx(uint8_t byte, uint32_t agora)
+{
+    if (byte == CMD_TX_PLACA_A || byte == CMD_TX_PLACA_B) {
+        uart_irq_tx_disable(uart_dev);
+        k_msgq_purge(&tx_queue);
+        tx_byte_pendente = false;
+        definir_transmissor(byte == CMD_TX_PLACA_A ? PLACA_A : PLACA_B,
+                            agora);
+        return;
+    }
+
+    if (modo_tx) {
+        resetar_receptor_pacote();
+        entrar_em_colisao();
+        return;
+    }
+
+    if (colisao) {
+        return;
+    }
+
+    if (estado_rx == RX_ESPERANDO_INICIO) {
+        if (byte == INICIO_PACOTE) {
+            estado_rx = RX_LENDO_TAMANHO;
+            ultimo_byte_pacote = agora;
+        }
+        return;
+    }
+
+    if (byte == INICIO_PACOTE) {
+        estado_rx = RX_LENDO_TAMANHO;
+        rx_tamanho = 0;
+        rx_indice = 0;
+        rx_checksum = 0;
+        ultimo_byte_pacote = agora;
+        return;
+    }
+
+    ultimo_byte_pacote = agora;
+
+    switch (estado_rx) {
+        case RX_LENDO_TAMANHO:
+            if (byte == 0 || byte > MAX_PAYLOAD) {
+                resetar_receptor_pacote();
+                sinalizar_integridade(false, agora);
+            } else {
+                rx_tamanho = byte;
+                rx_indice = 0;
+                rx_checksum = byte;
+                estado_rx = RX_LENDO_PAYLOAD;
+            }
+            break;
+
+        case RX_LENDO_PAYLOAD:
+            rx_indice++;
+            rx_checksum ^= byte;
+            if (rx_indice >= rx_tamanho) {
+                estado_rx = RX_LENDO_CHECKSUM;
+            }
+            break;
+
+        case RX_LENDO_CHECKSUM:
+            if (byte == rx_checkum) {
+                sinalizar_integridade(true, agora);
+                resetar_receptor_pacote();
+                return;
+            else {
+                sinalizar_integridade(false, agora);
+                resetar_receptor_pacote();
+                return;
+            }
+
+        default:
+            resetar_receptor_pacote();
+            break;
+    }
+}
+
+static void verificar_timeout_pacote(uint32_t agora)
+{
+    if (estado_rx == RX_ESPERANDO_INICIO) {
+        return;
+    }
+
+    if ((uint32_t)(agora - ultimo_byte_pacote) >=
+        TIMEOUT_PACOTE_RX_MS) {
+        resetar_receptor_pacote();
+        sinalizar_integridade(false, agora);
+    }
 }
 
 static void uart_isr_callback(const struct device *dev, void *user_data)
@@ -252,8 +401,6 @@ int main(void)
     inicio_modo = k_uptime_get_32();
     proximo_envio = inicio_modo;
     ultimo_byte_rx = inicio_modo;
-    uint32_t led_atividade_ate = 0;
-    bool led_atividade_aceso = false;
     int botao_estado_lido = gpio_pin_get(gpio_b, PIN_BOTAO);
     if (botao_estado_lido < 0) {
         return botao_estado_lido;
@@ -270,24 +417,9 @@ int main(void)
         }
 
         while (k_msgq_get(&rx_queue, &byte, K_NO_WAIT) == 0) {
-            if (byte == CMD_TX_PLACA_A) {
-                uart_irq_tx_disable(uart_dev);
-                k_msgq_purge(&tx_queue);
-                tx_byte_pendente = false;
-                definir_transmissor(PLACA_A, agora);
-            } else if (byte == CMD_TX_PLACA_B) {
-                uart_irq_tx_disable(uart_dev);
-                k_msgq_purge(&tx_queue);
-                tx_byte_pendente = false;
-                definir_transmissor(PLACA_B, agora);
-            } else if (modo_tx) {
-                entrar_em_colisao();
-            } else if (!colisao && byte == '\n') {
-                led_atividade_aceso = true;
-                led_atividade_ate = agora + 150;
-                gpio_pin_set_dt(&led_atividade, 1);
-            }
+            processar_byte_rx(byte, agora);
         }
+        verificar_timeout_pacote(agora);
 
         int botao_estado_atual = gpio_pin_get(gpio_b, PIN_BOTAO);
         if (botao_estado_atual < 0) {
