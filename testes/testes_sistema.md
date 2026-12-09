@@ -1,6 +1,6 @@
-# Testes de sistema — comunicação-base
+# Testes de sistema — sincronismo por botão
 
-Verificar o funcionamento conjunto das duas placas antes da inclusão de sincronismo por botão, detecção de colisão e integridade. Os resultados devem ser preenchidos após executar esta versão; os vídeos existentes foram gravados com uma implementação anterior e não são evidência destes testes.
+Verificar o sincronismo entre as duas placas, a comunicação após a sincronização e a regressão da alternância periódica. Preencher os resultados somente após executar esta versão.
 
 ## Condições
 
@@ -9,34 +9,33 @@ Verificar o funcionamento conjunto das duas placas antes da inclusão de sincron
 | Placas | 2 × FRDM-KL25Z |
 | Firmware | A em `frdm_kl25z`; B em `frdm_kl25z_b` |
 | Ligações | TX-A → RX-B, TX-B → RX-A e GND comum |
-| Inicialização | Ligar as placas próximas uma da outra no tempo |
+| Botões | PTB0 de cada placa ligado ao GND quando pressionado |
 
-## TS-BASE-01 — Comunicação nos dois sentidos
+## TS-SYNC-01 — Sincronização acionada em cada placa
 
-**Pré-condições:** Firmware desta etapa gravado nas duas placas e ligações conferidas.
+**Pré-condições:** Firmware desta etapa gravado nas duas placas; UART e botões conectados.
 
 **Etapas:**
-1. Ligar as placas próximas uma da outra no tempo.
-2. Durante os primeiros 5 segundos, observar A transmitindo e B recebendo.
-3. Durante os 5 segundos seguintes, observar B transmitindo e A recebendo.
-4. Repetir o ciclo.
+1. Iniciar as duas placas e aguardar a primeira alternância de 5 segundos.
+2. Pressionar o botão da placa A; observar os papéis e a recepção de mensagens.
+3. Após alguns ciclos, pressionar o botão da placa B; observar novamente.
 
-**Resultado esperado:** As mensagens chegam à placa em recepção, indicada por um breve piscar do LED vermelho; os LEDs verde e azul indicam os papéis atuais.
+**Resultado esperado:** Ao pressionar A, A transmite e B recebe. Ao pressionar B, B transmite e A recebe. O receptor pisca o LED vermelho ao receber uma linha completa.
 
 | Resultado observado | Situação | Evidência | Observações |
 |---|---|---|---|
 |  | Não executado |  |  |
 
-## TS-BASE-02 — Repetição de ciclos
+## TS-SYNC-02 — Regressão da alternância periódica
 
-**Pré-condições:** TS-BASE-01 concluído sem falhas de ligação.
+**Pré-condições:** TS-SYNC-01 executado.
 
 **Etapas:**
-1. Manter as placas ligadas por pelo menos um minuto.
-2. Observar seis ou mais alternâncias de papel.
-3. Registrar qualquer perda de indicação, travamento ou divergência entre as placas.
+1. Pressionar um dos botões para iniciar a sincronização.
+2. Não pressionar botões durante pelo menos 15 segundos.
+3. Observar três mudanças de papel e as mensagens recebidas em cada período.
 
-**Resultado esperado:** A troca TX/RX continua ocorrendo aproximadamente a cada 5 segundos e as mensagens continuam sendo recebidas nos períodos correspondentes.
+**Resultado esperado:** As placas mantêm papéis opostos e alternam aproximadamente a cada 5 segundos após a sincronização.
 
 | Resultado observado | Situação | Evidência | Observações |
 |---|---|---|---|
@@ -44,4 +43,4 @@ Verificar o funcionamento conjunto das duas placas antes da inclusão de sincron
 
 ## Registro
 
-Para cada execução, anotar a versão do firmware, o resultado, eventuais falhas e o caminho da evidência salva nesta pasta. Esta etapa não testa sincronismo por botão, colisão, recuperação de colisão ou integridade de conteúdo.
+Anotar a versão do firmware, o resultado de cada teste, falhas observadas e os caminhos das evidências salvas nesta pasta. Esta etapa não testa colisão nem integridade.

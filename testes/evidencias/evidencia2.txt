@@ -1,0 +1,37 @@
+SAIDA ESPERADA — SINCRONISMO POR BOTAO
+
+Versao: comunicacao UART base com sincronismo por botao (etapa 1.1).
+Esta descricao e a saida esperada, nao um resultado de teste executado.
+
+Preparacao:
+- Gravar o ambiente frdm_kl25z na placa A.
+- Gravar o ambiente frdm_kl25z_b na placa B.
+- Conectar TX-A ao RX-B, TX-B ao RX-A e unir os GNDs.
+- Conectar o botao de cada placa ao PTB0 e ao GND; o firmware usa pull-up.
+
+Estado inicial:
+- Placa A transmite; LED verde aceso.
+- Placa B recebe; LED azul aceso.
+- A envia "PLACA A: teste UART" uma vez por segundo.
+- O LED vermelho da B pisca brevemente ao receber uma linha completa.
+
+Pressionando o botao da placa A:
+- A passa a transmitir e B passa a receber.
+- A envia "PLACA A: teste UART"; o LED vermelho da B pisca ao receber a linha.
+
+Pressionando o botao da placa B:
+- B passa a transmitir e A passa a receber.
+- B envia "PLACA B: teste UART"; o LED vermelho da A pisca ao receber a linha.
+
+Depois de cada sincronizacao:
+- Os papeis alternam automaticamente aproximadamente a cada 5 segundos.
+- Um unico pressionamento deve produzir uma sincronizacao, sem repeticoes
+  causadas pelo bounce do botao.
+
+Indicacao de erro:
+- Se uma fila de comunicacao encher ou a leitura do botao falhar, o LED
+  vermelho permanece aceso.
+- Esta etapa ainda nao detecta colisao nem verifica integridade.
+
+Registrar abaixo o resultado observado e anexar fotos, capturas ou videos
+somente depois de executar o teste com as placas.
