@@ -1,0 +1,35 @@
+SAIDA ESPERADA — DETECCAO DE COLISAO
+
+Versao: comunicacao UART com sincronismo por botao e deteccao de colisao
+(etapa 1.2).
+Esta descricao e a saida esperada, nao um resultado de teste executado.
+
+Preparacao:
+- Gravar o ambiente frdm_kl25z na placa A.
+- Gravar o ambiente frdm_kl25z_b na placa B.
+- Conectar TX-A ao RX-B, TX-B ao RX-A e unir os GNDs.
+- Conectar os botoes PTB0 ao GND; o firmware usa pull-up.
+
+Provocando uma colisao:
+1. Ligar a placa A.
+2. Aguardar aproximadamente 5 segundos e ligar a placa B.
+3. Aguardar aproximadamente 5 segundos para que ambas tentem transmitir.
+
+Saida esperada:
+- Antes de iniciar cada mensagem, a placa aguarda 50 ms sem receber bytes.
+- Cada placa recebe bytes enquanto esta no modo TX e detecta a colisao.
+- As mensagens pendentes sao interrompidas.
+- O LED vermelho permanece aceso nas placas em colisao.
+- Os LEDs verde e azul ficam apagados enquanto a colisao estiver ativa.
+- Nenhuma nova mensagem de teste e enviada ate uma nova sincronizacao.
+
+Recuperacao esperada:
+- Pressionar o botao de uma das placas.
+- A placa pressionada passa a transmitir e a outra passa a receber.
+- O LED vermelho de colisao apaga; o LED verde indica TX e o azul indica RX.
+- O receptor volta a piscar o LED vermelho brevemente ao receber uma linha.
+- Os papeis voltam a alternar aproximadamente a cada 5 segundos.
+
+Esta etapa ainda nao verifica a integridade das mensagens. Registrar o
+resultado observado e anexar fotos, capturas ou videos depois de executar
+os testes com as placas.

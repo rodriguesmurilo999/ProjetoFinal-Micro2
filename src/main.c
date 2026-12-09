@@ -27,6 +27,7 @@
 
 #define PERIODO_MODO_MS 5000
 #define INTERVALO_ENVIO_MS 1000
+#define TEMPO_CANAL_LIVRE_MS 50
 #define DEBOUNCE_BOTAO_MS 30
 #define PIN_BOTAO 0
 #define CMD_TX_PLACA_A 0xF1
@@ -47,11 +48,15 @@ K_MSGQ_DEFINE(tx_queue, sizeof(uint8_t), 64, 1);
 K_MSGQ_DEFINE(rx_queue, sizeof(uint8_t), 64, 1);
 
 static volatile bool erro_sistema;
+static volatile bool colisao_detectada;
+static volatile bool sincronismo_pendente;
+static bool colisao;
 static uint8_t tx_byte;
-static bool tx_byte_pendente;
+static volatile bool tx_byte_pendente;
 static uint32_t inicio_modo;
 static uint32_t proximo_envio;
-static bool modo_tx =
+static volatile uint32_t ultimo_byte_rx;
+static volatile bool modo_tx =
 #if IDENTIFICACAO_PLACA == PLACA_A
     true;
 #else
@@ -66,25 +71,51 @@ static const uint8_t mensagem[] = "PLACA B: teste UART\r\n";
 
 static void atualizar_leds_modo(void)
 {
-    gpio_pin_set_dt(&led_tx, modo_tx);
-    gpio_pin_set_dt(&led_rx, !modo_tx);
+    gpio_pin_set_dt(&led_tx, !colisao && modo_tx);
+    gpio_pin_set_dt(&led_rx, !colisao && !modo_tx);
+}
+
+static bool eh_comando_sincronismo(uint8_t byte)
+{
+    return byte == CMD_TX_PLACA_A || byte == CMD_TX_PLACA_B;
 }
 
 static void definir_transmissor(uint8_t placa_tx, uint32_t agora)
 {
+    bool estava_em_colisao = colisao;
+
+    colisao = false;
+    colisao_detectada = false;
+    sincronismo_pendente = false;
     modo_tx = (placa_tx == IDENTIFICACAO_PLACA);
     inicio_modo = agora;
     proximo_envio = agora;
     atualizar_leds_modo();
+
+    if (estava_em_colisao && !erro_sistema) {
+        gpio_pin_set_dt(&led_atividade, 0);
+    }
 }
 
 static int enfileirar_mensagem(void)
 {
+    if (colisao || colisao_detectada) {
+        return -EBUSY;
+    }
+
     for (size_t i = 0; i < sizeof(mensagem) - 1; i++) {
+        if (colisao || colisao_detectada) {
+            return -EBUSY;
+        }
+
         if (k_msgq_put(&tx_queue, &mensagem[i], K_NO_WAIT) != 0) {
             erro_sistema = true;
             return -ENOSPC;
         }
+    }
+
+    if (colisao || colisao_detectada) {
+        return -EBUSY;
     }
 
     uart_irq_tx_enable(uart_dev);
@@ -105,9 +136,24 @@ static int solicitar_sincronismo(uint32_t agora)
         return -ENOSPC;
     }
 
-    uart_irq_tx_enable(uart_dev);
     definir_transmissor(IDENTIFICACAO_PLACA, agora);
+    uart_irq_tx_enable(uart_dev);
     return 0;
+}
+
+static void entrar_em_colisao(void)
+{
+    if (colisao) {
+        return;
+    }
+
+    colisao = true;
+    colisao_detectada = false;
+    sincronismo_pendente = false;
+    uart_irq_tx_disable(uart_dev);
+    k_msgq_purge(&tx_queue);
+    tx_byte_pendente = false;
+    atualizar_leds_modo();
 }
 
 static void uart_isr_callback(const struct device *dev, void *user_data)
@@ -122,14 +168,32 @@ static void uart_isr_callback(const struct device *dev, void *user_data)
 
     if (uart_irq_rx_ready(dev)) {
         while (uart_fifo_read(dev, &byte, 1) == 1) {
+            ultimo_byte_rx = k_uptime_get_32();
+
+            if (eh_comando_sincronismo(byte)) {
+                sincronismo_pendente = true;
+                uart_irq_tx_disable(dev);
+            } else if (modo_tx && !sincronismo_pendente) {
+                colisao_detectada = true;
+                tx_byte_pendente = false;
+                uart_irq_tx_disable(dev);
+            }
+
             if (k_msgq_put(&rx_queue, &byte, K_NO_WAIT) != 0) {
                 erro_sistema = true;
             }
         }
     }
 
-    if (uart_irq_tx_ready(dev)) {
+    if (colisao_detectada || sincronismo_pendente) {
+        uart_irq_tx_disable(dev);
+    } else if (uart_irq_tx_ready(dev)) {
         while (uart_irq_tx_ready(dev)) {
+            if (colisao_detectada || sincronismo_pendente) {
+                uart_irq_tx_disable(dev);
+                break;
+            }
+
             if (!tx_byte_pendente) {
                 if (k_msgq_get(&tx_queue, &tx_byte, K_NO_WAIT) != 0) {
                     uart_irq_tx_disable(dev);
@@ -187,6 +251,7 @@ int main(void)
 
     inicio_modo = k_uptime_get_32();
     proximo_envio = inicio_modo;
+    ultimo_byte_rx = inicio_modo;
     uint32_t led_atividade_ate = 0;
     bool led_atividade_aceso = false;
     int botao_estado_lido = gpio_pin_get(gpio_b, PIN_BOTAO);
@@ -200,19 +265,24 @@ int main(void)
         uint32_t agora = k_uptime_get_32();
         uint8_t byte;
 
-        if ((uint32_t)(agora - inicio_modo) >= PERIODO_MODO_MS) {
-            inicio_modo = agora;
-            modo_tx = !modo_tx;
-            proximo_envio = agora;
-            atualizar_leds_modo();
+        if (colisao_detectada) {
+            entrar_em_colisao();
         }
 
         while (k_msgq_get(&rx_queue, &byte, K_NO_WAIT) == 0) {
             if (byte == CMD_TX_PLACA_A) {
+                uart_irq_tx_disable(uart_dev);
+                k_msgq_purge(&tx_queue);
+                tx_byte_pendente = false;
                 definir_transmissor(PLACA_A, agora);
             } else if (byte == CMD_TX_PLACA_B) {
+                uart_irq_tx_disable(uart_dev);
+                k_msgq_purge(&tx_queue);
+                tx_byte_pendente = false;
                 definir_transmissor(PLACA_B, agora);
-            } else if (!modo_tx && byte == '\n') {
+            } else if (modo_tx) {
+                entrar_em_colisao();
+            } else if (!colisao && byte == '\n') {
                 led_atividade_aceso = true;
                 led_atividade_ate = agora + 150;
                 gpio_pin_set_dt(&led_atividade, 1);
@@ -238,20 +308,31 @@ int main(void)
             }
         }
 
+        if (!colisao &&
+            (uint32_t)(agora - inicio_modo) >= PERIODO_MODO_MS) {
+            inicio_modo = agora;
+            modo_tx = !modo_tx;
+            proximo_envio = agora;
+            atualizar_leds_modo();
+        }
+
         if (led_atividade_aceso &&
             (int32_t)(agora - led_atividade_ate) >= 0) {
             led_atividade_aceso = false;
             gpio_pin_set_dt(&led_atividade, 0);
         }
 
-        if (erro_sistema) {
-            gpio_pin_set_dt(&led_atividade, 1);
-        }
+        gpio_pin_set_dt(&led_atividade,
+                        erro_sistema || colisao || led_atividade_aceso);
 
-        if (!erro_sistema && modo_tx &&
+        if (!erro_sistema && !colisao && !colisao_detectada && modo_tx &&
+            (int32_t)(agora - ultimo_byte_rx) >= TEMPO_CANAL_LIVRE_MS &&
             (int32_t)(agora - proximo_envio) >= 0) {
-            if (enfileirar_mensagem() == 0) {
+            int rc_envio = enfileirar_mensagem();
+            if (rc_envio == 0) {
                 proximo_envio = agora + INTERVALO_ENVIO_MS;
+            } else if (rc_envio == -EBUSY) {
+                entrar_em_colisao();
             }
         }
 

@@ -1,6 +1,6 @@
-# Testes unitários — sincronismo por botão
+# Testes unitários — sincronismo e detecção de colisão
 
-Estes testes verificam o botão, a mensagem de sincronismo e os estados das placas. Executar nos firmwares desta etapa; os resultados abaixo ainda não foram medidos.
+Testes para a implementação integrada das funcionalidades anteriores com detecção de transmissão simultânea. Os resultados ainda não foram medidos.
 
 ## Condições
 
@@ -13,59 +13,46 @@ Estes testes verificam o botão, a mensagem de sincronismo e os estados das plac
 | Firmware A | PlatformIO `frdm_kl25z` |
 | Firmware B | PlatformIO `frdm_kl25z_b` |
 
-O LED verde indica transmissão, o azul indica recepção e o vermelho pisca ao receber uma linha completa. O vermelho permanece aceso se ocorrer erro de fila ou leitura do botão.
+O LED verde indica transmissão, o azul recepção e o vermelho uma linha completa recebida. Em colisão, o vermelho permanece aceso e os LEDs verde/azul apagam. Uma nova pressão de botão sincroniza os papéis e limpa a indicação de colisão.
 
-## TU-SYNC-01 — Inicialização e comunicação-base
+## TU-COL-01 — Detectar transmissão simultânea
 
-**Pré-condições:** Firmware A e B gravados e a ligação UART conferida.
+**Pré-condições:** Firmware desta etapa gravado nas duas placas; TX/RX e GND conectados.
 
 **Etapas:**
-1. Ligar as placas próximas uma da outra no tempo.
-2. Observar os LEDs e as mensagens durante os primeiros 5 segundos.
+1. Ligar a placa A.
+2. Aguardar aproximadamente 5 segundos e ligar a placa B.
+3. Após mais aproximadamente 5 segundos, observar os LEDs e as mensagens.
 
-**Resultado esperado:** A inicia transmitindo e B recebendo; B sinaliza as linhas completas recebidas.
+**Resultado esperado:** As placas entram em transmissão ao mesmo tempo, recebem dados uma da outra, interrompem as mensagens pendentes e indicam colisão com LED vermelho aceso e LEDs verde/azul apagados.
 
 | Resultado observado | Situação | Evidência |
 |---|---|---|
 |  | Não executado |  |
 
-## TU-SYNC-02 — Sincronizar pela placa A
+## TU-COL-02 — Sair da colisão com o botão
 
-**Pré-condições:** As placas estão em comunicação e A está no modo de recepção (após a primeira alternância).
+**Pré-condições:** TU-COL-01 deixou as placas no estado de colisão.
 
 **Etapas:**
-1. Pressionar e soltar o botão conectado ao PTB0 da placa A.
-2. Observar os LEDs das duas placas e as mensagens recebidas.
+1. Pressionar o botão PTB0 de apenas uma das placas.
+2. Observar os LEDs e as mensagens recebidas.
 
-**Resultado esperado:** A passa a transmitir e B a receber; B pisca o LED vermelho ao receber uma linha completa.
+**Resultado esperado:** A placa cujo botão foi pressionado passa a transmitir; a outra passa a receber. O LED vermelho de colisão apaga e o receptor sinaliza as linhas completas recebidas.
 
 | Resultado observado | Situação | Evidência |
 |---|---|---|
 |  | Não executado |  |
 
-## TU-SYNC-03 — Sincronizar pela placa B
+## TU-COL-03 — Regressão do sincronismo e da comunicação-base
 
-**Pré-condições:** As placas estão em comunicação e B está no modo de recepção.
-
-**Etapas:**
-1. Pressionar e soltar o botão conectado ao PTB0 da placa B.
-2. Observar os LEDs das duas placas e as mensagens recebidas.
-
-**Resultado esperado:** B passa a transmitir e A a receber; A pisca o LED vermelho ao receber uma linha completa.
-
-| Resultado observado | Situação | Evidência |
-|---|---|---|
-|  | Não executado |  |
-
-## TU-SYNC-04 — Debounce e ciclo após sincronização
-
-**Pré-condições:** As duas placas estão ligadas e em comunicação.
+**Pré-condições:** As placas estão fora do estado de colisão e conectadas.
 
 **Etapas:**
-1. Fazer um único pressionamento e soltura do botão.
-2. Observar os estados por pelo menos 6 segundos.
+1. Pressionar o botão da placa A e depois o da placa B em testes separados.
+2. Observar os LEDs, as mensagens e as alternâncias de 5 segundos.
 
-**Resultado esperado:** Um pressionamento gera uma sincronização, sem alternâncias repetidas por bounce; após aproximadamente 5 segundos os papéis alternam automaticamente.
+**Resultado esperado:** Cada botão sincroniza a placa correspondente como transmissora e a outra como receptora; as mensagens e a alternância periódica continuam funcionando sem indicação falsa de colisão.
 
 | Resultado observado | Situação | Evidência |
 |---|---|---|
@@ -73,4 +60,4 @@ O LED verde indica transmissão, o azul indica recepção e o vermelho pisca ao 
 
 ## Resultado
 
-Registrar a versão do firmware, o resultado observado e a evidência capturada. Esta etapa ainda não testa detecção de colisão ou verificação de integridade.
+Registrar versão do firmware, resultados observados e caminhos das evidências. Esta etapa ainda não testa verificação de integridade.

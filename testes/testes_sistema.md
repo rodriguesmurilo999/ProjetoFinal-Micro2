@@ -1,6 +1,6 @@
-# Testes de sistema — sincronismo por botão
+# Testes de sistema — sincronismo e detecção de colisão
 
-Verificar o sincronismo entre as duas placas, a comunicação após a sincronização e a regressão da alternância periódica. Preencher os resultados somente após executar esta versão.
+Verificar a detecção de transmissão simultânea, a indicação visual e a recuperação pelo botão, além dos testes de regressão das etapas anteriores. Preencher os resultados somente após a execução desta versão.
 
 ## Condições
 
@@ -11,31 +11,31 @@ Verificar o sincronismo entre as duas placas, a comunicação após a sincroniza
 | Ligações | TX-A → RX-B, TX-B → RX-A e GND comum |
 | Botões | PTB0 de cada placa ligado ao GND quando pressionado |
 
-## TS-SYNC-01 — Sincronização acionada em cada placa
+## TS-COL-01 — Detectar e sinalizar colisão
 
-**Pré-condições:** Firmware desta etapa gravado nas duas placas; UART e botões conectados.
+**Pré-condições:** Firmware desta etapa gravado nas duas placas e ligações conferidas.
 
 **Etapas:**
-1. Iniciar as duas placas e aguardar a primeira alternância de 5 segundos.
-2. Pressionar o botão da placa A; observar os papéis e a recepção de mensagens.
-3. Após alguns ciclos, pressionar o botão da placa B; observar novamente.
+1. Ligar a placa A e aguardar aproximadamente 5 segundos.
+2. Ligar a placa B.
+3. Aguardar aproximadamente 5 segundos e observar o comportamento de ambas.
 
-**Resultado esperado:** Ao pressionar A, A transmite e B recebe. Ao pressionar B, B transmite e A recebe. O receptor pisca o LED vermelho ao receber uma linha completa.
+**Resultado esperado:** Quando ambas tentam transmitir, detectam dados recebidos enquanto estão em TX, interrompem as mensagens pendentes, apagam os LEDs verde/azul e mantêm o LED vermelho aceso.
 
 | Resultado observado | Situação | Evidência | Observações |
 |---|---|---|---|
 |  | Não executado |  |  |
 
-## TS-SYNC-02 — Regressão da alternância periódica
+## TS-COL-02 — Recuperação e regressão por botão
 
-**Pré-condições:** TS-SYNC-01 executado.
+**Pré-condições:** TS-COL-01 deixou as placas em colisão.
 
 **Etapas:**
-1. Pressionar um dos botões para iniciar a sincronização.
-2. Não pressionar botões durante pelo menos 15 segundos.
-3. Observar três mudanças de papel e as mensagens recebidas em cada período.
+1. Pressionar o botão de uma das placas.
+2. Confirmar que os papéis de TX e RX ficam opostos e que as mensagens voltam a ser recebidas.
+3. Aguardar pelo menos dois ciclos de 5 segundos.
 
-**Resultado esperado:** As placas mantêm papéis opostos e alternam aproximadamente a cada 5 segundos após a sincronização.
+**Resultado esperado:** O botão reestabelece a transmissão e recepção, apaga a indicação de colisão e mantém o sincronismo e a comunicação-base durante os ciclos seguintes.
 
 | Resultado observado | Situação | Evidência | Observações |
 |---|---|---|---|
@@ -43,4 +43,4 @@ Verificar o sincronismo entre as duas placas, a comunicação após a sincroniza
 
 ## Registro
 
-Anotar a versão do firmware, o resultado de cada teste, falhas observadas e os caminhos das evidências salvas nesta pasta. Esta etapa não testa colisão nem integridade.
+Anotar a versão do firmware, resultados, falhas e caminhos das evidências. Esta etapa não testa integridade de conteúdo.
