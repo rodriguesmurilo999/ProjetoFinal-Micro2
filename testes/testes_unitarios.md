@@ -63,7 +63,21 @@ O LED vermelho pisca brevemente para um quadro íntegro. Um quadro com checksum 
 |---|---|---|
 |  | Não executado |  |
 
-## TU-INT-04 — Regressão de sincronismo e colisão
+## TU-INT-04 — Bytes de sincronismo dentro do payload
+
+**Pré-condições:** Placa receptora no modo RX, sem colisão.
+
+**Etapas:**
+1. Enviar `0x7E 0x02 0xF1 0xF2 0x01`. O payload contém os dois bytes reservados para sincronismo; o checksum XOR esperado é `0x01`.
+2. Observar o LED vermelho e confirmar que os papéis das placas não mudaram.
+
+**Resultado esperado:** O quadro é aceito como íntegro. Os bytes `0xF1` e `0xF2` são tratados como payload, não como comandos de sincronismo.
+
+| Resultado observado | Situação | Evidência |
+|---|---|---|
+|  | Não executado |  |
+
+## TU-INT-05 — Regressão de sincronismo e colisão
 
 **Pré-condições:** Firmwares desta etapa gravados nas duas placas.
 

@@ -1,0 +1,17 @@
+Evidencia 5 - Validacao final integrada
+
+Esta evidencia descreve os resultados esperados da etapa 5. Os testes de hardware ainda nao foram executados; este arquivo nao comprova funcionamento.
+
+1. As placas iniciam nos papeis definidos e alternam TX/RX a cada 5 segundos.
+2. O botao de cada placa sincroniza essa placa como transmissora e a outra como receptora.
+3. Quadros com marcador, tamanho e checksum corretos sao aceitos e indicados por pulso vermelho breve.
+4. Quadros com checksum incorreto ou incompletos sao rejeitados e indicados por pulso vermelho mais longo.
+5. Os bytes 0xF1 e 0xF2 dentro do payload sao tratados como dados, nao como comandos de sincronismo.
+6. A colisao interrompe a transmissao e permanece indicada ate a sincronizacao por botao.
+7. Apos a recuperacao, sincronismo, alternancia e verificacao de integridade continuam funcionando.
+
+Testes relacionados:
+- TU-INT-01 a TU-INT-05 em testes/testes_unitarios.md
+- TS-INT-01 a TS-INT-04 em testes/testes_sistema.md
+
+Para concluir a evidencia real, registrar os resultados observados e adicionar fotos/capturas dos testes executados em results/, com referencias no README.md.

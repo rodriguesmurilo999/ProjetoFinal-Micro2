@@ -57,6 +57,24 @@ Verificar quadros íntegros e inválidos no sistema integrado, além da regress�
 |---|---|---|---|
 |  | Não executado |  |  |
 
+## TS-INT-04 — Regressão final do protocolo integrado
+
+**Pré-condições:** Firmwares finais gravados nas duas placas e ligação UART cruzada.
+
+**Etapas:**
+1. Verificar a comunicação automática e a alternância de papéis a cada 5 segundos.
+2. Pressionar o botão de cada placa em execuções separadas e confirmar que a placa pressionada assume TX.
+3. Confirmar quadros íntegros nos dois sentidos e testar um payload contendo `0xF1` e `0xF2`.
+4. Enviar um quadro com checksum inválido e outro incompleto; observar as indicações de integridade.
+5. Provocar uma colisão, confirmar a indicação persistente e recuperar pressionando um botão.
+6. Confirmar que a comunicação e a verificação de integridade continuam funcionando após a recuperação.
+
+**Resultado esperado:** Sincronismo, alternância, detecção/recuperação de colisão e verificação de integridade funcionam juntos, sem interpretar bytes de payload como comandos.
+
+| Resultado observado | Situação | Evidência | Observações |
+|---|---|---|---|
+|  | Não executado |  |  |
+
 ## Registro
 
 Anotar a versão do firmware, resultados, falhas e caminhos das evidências. Não registrar como aprovado nenhum teste que ainda não foi executado.

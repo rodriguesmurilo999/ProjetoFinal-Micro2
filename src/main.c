@@ -59,7 +59,6 @@ K_MSGQ_DEFINE(rx_queue, sizeof(uint8_t), 64, 1);
 
 static volatile bool erro_sistema;
 static volatile bool colisao_detectada;
-static volatile bool sincronismo_pendente;
 static bool colisao;
 static uint8_t tx_byte;
 static volatile bool tx_byte_pendente;
@@ -128,7 +127,6 @@ static void definir_transmissor(uint8_t placa_tx, uint32_t agora)
 
     colisao = false;
     colisao_detectada = false;
-    sincronismo_pendente = false;
     modo_tx = (placa_tx == IDENTIFICACAO_PLACA);
     inicio_modo = agora;
     proximo_envio = agora;
@@ -207,7 +205,6 @@ static void entrar_em_colisao(void)
 
     colisao = true;
     colisao_detectada = false;
-    sincronismo_pendente = false;
     uart_irq_tx_disable(uart_dev);
     k_msgq_purge(&tx_queue);
     tx_byte_pendente = false;
@@ -216,7 +213,8 @@ static void entrar_em_colisao(void)
 
 static void processar_byte_rx(uint8_t byte, uint32_t agora)
 {
-    if (byte == CMD_TX_PLACA_A || byte == CMD_TX_PLACA_B) {
+    if (estado_rx == RX_ESPERANDO_INICIO &&
+        eh_comando_sincronismo(byte)) {
         uart_irq_tx_disable(uart_dev);
         k_msgq_purge(&tx_queue);
         tx_byte_pendente = false;
@@ -307,6 +305,7 @@ static void verificar_timeout_pacote(uint32_t agora)
 static void uart_isr_callback(const struct device *dev, void *user_data)
 {
     uint8_t byte;
+    bool comando_sincronismo_possivel = false;
 
     ARG_UNUSED(user_data);
 
@@ -319,9 +318,9 @@ static void uart_isr_callback(const struct device *dev, void *user_data)
             ultimo_byte_rx = k_uptime_get_32();
 
             if (eh_comando_sincronismo(byte)) {
-                sincronismo_pendente = true;
+                comando_sincronismo_possivel = true;
                 uart_irq_tx_disable(dev);
-            } else if (modo_tx && !sincronismo_pendente) {
+            } else if (modo_tx) {
                 colisao_detectada = true;
                 tx_byte_pendente = false;
                 uart_irq_tx_disable(dev);
@@ -333,11 +332,11 @@ static void uart_isr_callback(const struct device *dev, void *user_data)
         }
     }
 
-    if (colisao_detectada || sincronismo_pendente) {
+    if (colisao_detectada || comando_sincronismo_possivel) {
         uart_irq_tx_disable(dev);
     } else if (uart_irq_tx_ready(dev)) {
         while (uart_irq_tx_ready(dev)) {
-            if (colisao_detectada || sincronismo_pendente) {
+            if (colisao_detectada) {
                 uart_irq_tx_disable(dev);
                 break;
             }

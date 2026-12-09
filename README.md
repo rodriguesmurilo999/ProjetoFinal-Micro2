@@ -33,6 +33,53 @@ pio run -e frdm_kl25z_b
 
 O ambiente `frdm_kl25z` gera o firmware da placa A; `frdm_kl25z_b`, o da placa B. Conecte TX de cada placa ao RX da outra e una os GNDs. Para testar colisão, inicie a placa B aproximadamente 5 segundos depois da placa A; para sair do estado de colisão, pressione o botão de uma das placas. Os testes desta etapa estão em [testes/testes_unitarios.md](testes/testes_unitarios.md) e [testes/testes_sistema.md](testes/testes_sistema.md); a saída esperada está em [testes/evidencias/evidencia4.txt](testes/evidencias/evidencia4.txt).
 
+## Etapa 5: Validação final e evidências
+
+Esta etapa não adiciona um novo recurso ao firmware. Ela consolida a modelagem e verifica o funcionamento integrado dos três requisitos da atividade. Os diagramas abaixo representam a evolução dos estados; os roteiros de teste estão em [testes/testes_unitarios.md](testes/testes_unitarios.md) e [testes/testes_sistema.md](testes/testes_sistema.md).
+
+### Diagrama de estados — versão 1: sincronismo
+
+```mermaid
+stateDiagram-v2
+    [*] --> A_TX_B_RX
+    A_TX_B_RX --> B_TX_A_RX: 5 s ou botão da placa B
+    B_TX_A_RX --> A_TX_B_RX: 5 s ou botão da placa A
+```
+
+### Diagrama de estados — versão 2: sincronismo e colisão
+
+```mermaid
+stateDiagram-v2
+    [*] --> A_TX_B_RX
+    A_TX_B_RX --> B_TX_A_RX: 5 s ou botão da placa B
+    B_TX_A_RX --> A_TX_B_RX: 5 s ou botão da placa A
+    A_TX_B_RX --> COLISAO: A recebe dados enquanto transmite
+    B_TX_A_RX --> COLISAO: B recebe dados enquanto transmite
+    COLISAO --> A_TX_B_RX: botão da placa A
+    COLISAO --> B_TX_A_RX: botão da placa B
+```
+
+### Diagrama de estados — versão 3: integridade
+
+```mermaid
+stateDiagram-v2
+    [*] --> A_TX_B_RX
+    A_TX_B_RX --> B_TX_A_RX: 5 s ou botão da placa B
+    B_TX_A_RX --> A_TX_B_RX: 5 s ou botão da placa A
+    A_TX_B_RX --> COLISAO: A recebe dados enquanto transmite
+    B_TX_A_RX --> COLISAO: B recebe dados enquanto transmite
+    COLISAO --> A_TX_B_RX: botão da placa A
+    COLISAO --> B_TX_A_RX: botão da placa B
+    A_TX_B_RX --> A_TX_B_RX: B valida quadro / pulso vermelho breve
+    A_TX_B_RX --> A_TX_B_RX: B rejeita quadro / pulso vermelho longo
+    B_TX_A_RX --> B_TX_A_RX: A valida quadro / pulso vermelho breve
+    B_TX_A_RX --> B_TX_A_RX: A rejeita quadro / pulso vermelho longo
+```
+
+Na versão 3, a placa receptora valida o marcador, o tamanho, o payload e o checksum XOR; se o quadro não terminar dentro do timeout, ele é rejeitado. Os bytes `0xF1` e `0xF2` só são comandos de sincronismo quando recebidos fora de um quadro.
+
+**Status da validação:** os roteiros estão preparados, mas os testes de hardware ainda precisam ser executados e registrados. Os arquivos `evidencia*.txt` em `testes/evidencias` descrevem saídas esperadas; não são evidências de execução. Após os testes, salvar fotos ou capturas reais em `results/` e descrever/linkar cada uma aqui, como exige a atividade. Não marcar os testes como aprovados antes da execução.
+
 ## Etapa 1: Modelagem e Planejamento de Testes
 
 Considerando o cenário proposto de comunicação entre duas placas com modo de operação simples de 5 segundos para transmitir e 5 segundos para receber, é natural que ocorram problemas de sincronismo: uma placa pode acabar transmitindo enquanto a outra está transmitindo também, e mesmo no recebimento podemos não receber a mensagem completa.
