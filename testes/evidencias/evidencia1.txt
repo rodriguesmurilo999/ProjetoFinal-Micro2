@@ -1,0 +1,36 @@
+SAIDA ESPERADA — COMUNICACAO UART BASE
+
+Versao: comunicacao-base, antes do sincronismo por botao, deteccao de colisao
+e verificacao de integridade.
+
+Preparacao:
+- Gravar o ambiente frdm_kl25z na placa A.
+- Gravar o ambiente frdm_kl25z_b na placa B.
+- Conectar TX-A ao RX-B, TX-B ao RX-A e unir os GNDs.
+- Ligar as placas proximas uma da outra no tempo.
+
+Comportamento esperado:
+
+Inicio ate aproximadamente 5 segundos:
+- Placa A transmite; LED verde aceso.
+- Placa B recebe; LED azul aceso.
+- A envia "PLACA A: teste UART" uma vez por segundo.
+- O LED vermelho da placa B pisca brevemente ao receber cada linha completa.
+
+De aproximadamente 5 a 10 segundos:
+- Placa A recebe; LED azul aceso.
+- Placa B transmite; LED verde aceso.
+- B envia "PLACA B: teste UART" uma vez por segundo.
+- O LED vermelho da placa A pisca brevemente ao receber cada linha completa.
+
+Depois disso:
+- Os papeis TX e RX alternam aproximadamente a cada 5 segundos.
+- O ciclo se repete: A transmite, depois B transmite.
+- A alternancia pode ficar desalinhada se as placas forem ligadas com grande
+  diferenca de tempo.
+
+Indicacao de erro:
+- Se uma fila de comunicacao encher, o LED vermelho permanece aceso.
+
+Esta e a saida esperada. Preencher os resultados observados e anexar fotos,
+capturas ou videos somente depois de executar o teste com as placas.
