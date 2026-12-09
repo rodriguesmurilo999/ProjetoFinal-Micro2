@@ -1,0 +1,191 @@
+#include <errno.h>
+#include <stdbool.h>
+#include <stddef.h>
+#include <stdint.h>
+
+#include <zephyr/device.h>
+#include <zephyr/drivers/gpio.h>
+#include <zephyr/drivers/uart.h>
+#include <zephyr/kernel.h>
+
+#define PLACA_A 1
+#define PLACA_B 2
+
+#ifndef IDENTIFICACAO_PLACA
+#define IDENTIFICACAO_PLACA PLACA_A
+#endif
+
+#if IDENTIFICACAO_PLACA != PLACA_A && IDENTIFICACAO_PLACA != PLACA_B
+#error "IDENTIFICACAO_PLACA deve ser PLACA_A ou PLACA_B"
+#endif
+
+#define LED_RX_NODE DT_ALIAS(led0)
+#define LED_TX_NODE DT_ALIAS(led1)
+#define LED_ATIVIDADE_NODE DT_ALIAS(led2)
+#define UART_DEVICE_NODE DT_CHOSEN(zephyr_console)
+
+#define PERIODO_MODO_MS 5000
+#define INTERVALO_ENVIO_MS 1000
+
+static const struct gpio_dt_spec led_rx =
+    GPIO_DT_SPEC_GET(LED_RX_NODE, gpios);
+static const struct gpio_dt_spec led_tx =
+    GPIO_DT_SPEC_GET(LED_TX_NODE, gpios);
+static const struct gpio_dt_spec led_atividade =
+    GPIO_DT_SPEC_GET(LED_ATIVIDADE_NODE, gpios);
+static const struct device *const uart_dev =
+    DEVICE_DT_GET(UART_DEVICE_NODE);
+
+K_MSGQ_DEFINE(tx_queue, sizeof(uint8_t), 64, 1);
+K_MSGQ_DEFINE(rx_queue, sizeof(uint8_t), 64, 1);
+
+static volatile bool erro_fila;
+static uint8_t tx_byte;
+static bool tx_byte_pendente;
+static bool modo_tx =
+#if IDENTIFICACAO_PLACA == PLACA_A
+    true;
+#else
+    false;
+#endif
+
+#if IDENTIFICACAO_PLACA == PLACA_A
+static const uint8_t mensagem[] = "PLACA A: teste UART\r\n";
+#else
+static const uint8_t mensagem[] = "PLACA B: teste UART\r\n";
+#endif
+
+static void atualizar_leds_modo(void)
+{
+    gpio_pin_set_dt(&led_tx, modo_tx);
+    gpio_pin_set_dt(&led_rx, !modo_tx);
+}
+
+static int enfileirar_mensagem(void)
+{
+    for (size_t i = 0; i < sizeof(mensagem) - 1; i++) {
+        if (k_msgq_put(&tx_queue, &mensagem[i], K_NO_WAIT) != 0) {
+            erro_fila = true;
+            return -ENOSPC;
+        }
+    }
+
+    uart_irq_tx_enable(uart_dev);
+    return 0;
+}
+
+static void uart_isr_callback(const struct device *dev, void *user_data)
+{
+    uint8_t byte;
+
+    ARG_UNUSED(user_data);
+
+    if (!uart_irq_update(dev)) {
+        return;
+    }
+
+    if (uart_irq_rx_ready(dev)) {
+        while (uart_fifo_read(dev, &byte, 1) == 1) {
+            if (k_msgq_put(&rx_queue, &byte, K_NO_WAIT) != 0) {
+                erro_fila = true;
+            }
+        }
+    }
+
+    if (uart_irq_tx_ready(dev)) {
+        while (uart_irq_tx_ready(dev)) {
+            if (!tx_byte_pendente) {
+                if (k_msgq_get(&tx_queue, &tx_byte, K_NO_WAIT) != 0) {
+                    uart_irq_tx_disable(dev);
+                    break;
+                }
+                tx_byte_pendente = true;
+            }
+
+            if (uart_fifo_fill(dev, &tx_byte, 1) == 1) {
+                tx_byte_pendente = false;
+            } else {
+                break;
+            }
+        }
+    }
+}
+
+int main(void)
+{
+    int rc;
+
+    if (!gpio_is_ready_dt(&led_rx) ||
+        !gpio_is_ready_dt(&led_tx) ||
+        !gpio_is_ready_dt(&led_atividade) ||
+        !device_is_ready(uart_dev)) {
+        return -ENODEV;
+    }
+
+    rc = gpio_pin_configure_dt(&led_rx, GPIO_OUTPUT_INACTIVE);
+    if (rc < 0) {
+        return rc;
+    }
+    rc = gpio_pin_configure_dt(&led_tx, GPIO_OUTPUT_INACTIVE);
+    if (rc < 0) {
+        return rc;
+    }
+    rc = gpio_pin_configure_dt(&led_atividade, GPIO_OUTPUT_INACTIVE);
+    if (rc < 0) {
+        return rc;
+    }
+
+    rc = uart_irq_callback_user_data_set(uart_dev, uart_isr_callback, NULL);
+    if (rc < 0) {
+        return rc;
+    }
+
+    atualizar_leds_modo();
+    uart_irq_rx_enable(uart_dev);
+
+    uint32_t inicio_modo = k_uptime_get_32();
+    uint32_t proximo_envio = inicio_modo;
+    uint32_t led_atividade_ate = 0;
+    bool led_atividade_aceso = false;
+
+    while (1) {
+        uint32_t agora = k_uptime_get_32();
+        uint8_t byte;
+
+        if ((uint32_t)(agora - inicio_modo) >= PERIODO_MODO_MS) {
+            inicio_modo = agora;
+            modo_tx = !modo_tx;
+            proximo_envio = agora;
+            atualizar_leds_modo();
+        }
+
+        while (k_msgq_get(&rx_queue, &byte, K_NO_WAIT) == 0) {
+            if (!modo_tx && byte == '\n') {
+                led_atividade_aceso = true;
+                led_atividade_ate = agora + 150;
+                gpio_pin_set_dt(&led_atividade, 1);
+            }
+        }
+
+        if (led_atividade_aceso &&
+            (int32_t)(agora - led_atividade_ate) >= 0) {
+            led_atividade_aceso = false;
+            gpio_pin_set_dt(&led_atividade, 0);
+        }
+
+        if (erro_fila) {
+            gpio_pin_set_dt(&led_atividade, 1);
+        }
+
+        if (!erro_fila && modo_tx &&
+            (int32_t)(agora - proximo_envio) >= 0) {
+            if (enfileirar_mensagem() == 0) {
+                proximo_envio = agora + INTERVALO_ENVIO_MS;
+            }
+        }
+
+        k_msleep(10);
+    }
+
+    return 0;
+}

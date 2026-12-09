@@ -9,6 +9,25 @@ Nesta atividade, o objetivo é realizar em duplas a comunicação entre duas pla
 
 _Lembrete_: o código-base para a atividade anterior está disponível em: https://github.com/zephyrproject-rtos/zephyr/tree/main/samples/drivers/uart/echo_bot
 
+## Implementação atual — comunicação-base
+
+Este primeiro incremento valida a comunicação UART e a alternância periódica de papéis, antes de implementar os requisitos das etapas 1.1 a 1.3:
+
+- A placa A inicia transmitindo e a placa B inicia recebendo.
+- Os papéis alternam a cada 5 segundos.
+- A placa transmissora envia uma mensagem de teste a cada segundo.
+- O LED verde indica transmissão, o azul indica recepção e o vermelho pisca ao receber uma mensagem completa.
+- Esta versão ainda não implementa sincronismo por botão, detecção de colisão ou verificação de integridade.
+
+Compile e grave cada placa com a identificação correspondente:
+
+```text
+pio run -e frdm_kl25z
+pio run -e frdm_kl25z_b
+```
+
+O ambiente `frdm_kl25z` gera o firmware da placa A; `frdm_kl25z_b`, o da placa B. Conecte TX de cada placa ao RX da outra e una os GNDs. Para que a alternância simples permaneça alinhada, inicie as placas próximas uma da outra no tempo. Os testes desta etapa estão em [testes/testes_unitarios.md](testes/testes_unitarios.md) e [testes/testes_sistema.md](testes/testes_sistema.md).
+
 ## Etapa 1: Modelagem e Planejamento de Testes
 
 Considerando o cenário proposto de comunicação entre duas placas com modo de operação simples de 5 segundos para transmitir e 5 segundos para receber, é natural que ocorram problemas de sincronismo: uma placa pode acabar transmitindo enquanto a outra está transmitindo também, e mesmo no recebimento podemos não receber a mensagem completa.
