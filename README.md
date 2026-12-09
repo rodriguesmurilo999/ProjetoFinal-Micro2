@@ -9,20 +9,20 @@ Nesta atividade, o objetivo é realizar em duplas a comunicação entre duas pla
 
 _Lembrete_: o código-base para a atividade anterior está disponível em: https://github.com/zephyrproject-rtos/zephyr/tree/main/samples/drivers/uart/echo_bot
 
-## Implementação atual — sincronismo e detecção de colisão
+## Implementação atual — sincronismo, colisão e integridade
 
-Esta versão combina a comunicação UART-base e o sincronismo por botão com detecção de transmissão simultânea:
+Esta versão integra a comunicação UART-base, o sincronismo por botão, a detecção de colisão e a verificação de integridade:
 
 - A placa A inicia transmitindo e a placa B inicia recebendo.
 - Pressionar o botão da placa A sincroniza A como transmissora e B como receptora; pressionar o botão da placa B faz o inverso.
 - O botão usa PTB0 com pull-up interno e debounce por software.
 - Depois da sincronização, os papéis continuam alternando a cada 5 segundos.
-- A placa transmissora envia uma mensagem de teste a cada segundo.
+- A placa transmissora envia uma mensagem de teste por quadro UART, uma vez por segundo. O quadro contém marcador `0x7E`, tamanho, payload e checksum XOR do tamanho com o payload.
+- A receptora valida o tamanho, o checksum e o tempo de recepção; quadros incompletos expiram após 250 ms.
 - Antes de cada mensagem, o firmware aguarda 50 ms sem receber bytes. Dados recebidos enquanto a placa está em TX provocam estado de colisão.
-- O LED verde indica transmissão, o azul indica recepção e o vermelho pisca ao receber uma mensagem completa.
+- O LED verde indica transmissão, o azul indica recepção e o vermelho pisca brevemente para um quadro íntegro ou por mais tempo para um quadro inválido/incompleto.
 - Se a placa estiver no modo de transmissão e receber dados da outra placa, interrompe as mensagens pendentes e sinaliza colisão: LED vermelho aceso e LEDs verde/azul apagados.
 - A colisão fica indicada até uma nova sincronização por botão. O botão também restabelece a transmissão e recepção em papéis opostos.
-- Esta versão ainda não implementa verificação de integridade.
 
 Compile e grave cada placa com a identificação correspondente:
 
@@ -31,7 +31,7 @@ pio run -e frdm_kl25z
 pio run -e frdm_kl25z_b
 ```
 
-O ambiente `frdm_kl25z` gera o firmware da placa A; `frdm_kl25z_b`, o da placa B. Conecte TX de cada placa ao RX da outra e una os GNDs. Para testar colisão, inicie a placa B aproximadamente 5 segundos depois da placa A; para sair do estado de colisão, pressione o botão de uma das placas. Os testes desta etapa estão em [testes/testes_unitarios.md](testes/testes_unitarios.md) e [testes/testes_sistema.md](testes/testes_sistema.md).
+O ambiente `frdm_kl25z` gera o firmware da placa A; `frdm_kl25z_b`, o da placa B. Conecte TX de cada placa ao RX da outra e una os GNDs. Para testar colisão, inicie a placa B aproximadamente 5 segundos depois da placa A; para sair do estado de colisão, pressione o botão de uma das placas. Os testes desta etapa estão em [testes/testes_unitarios.md](testes/testes_unitarios.md) e [testes/testes_sistema.md](testes/testes_sistema.md); a saída esperada está em [testes/evidencias/evidencia4.txt](testes/evidencias/evidencia4.txt).
 
 ## Etapa 1: Modelagem e Planejamento de Testes
 

@@ -276,15 +276,14 @@ static void processar_byte_rx(uint8_t byte, uint32_t agora)
             break;
 
         case RX_LENDO_CHECKSUM:
-            if (byte == rx_checkum) {
+            if (byte == rx_checksum) {
                 sinalizar_integridade(true, agora);
                 resetar_receptor_pacote();
-                return;
-            else {
+            } else {
                 sinalizar_integridade(false, agora);
                 resetar_receptor_pacote();
-                return;
             }
+            return;
 
         default:
             resetar_receptor_pacote();
@@ -416,10 +415,11 @@ int main(void)
             entrar_em_colisao();
         }
 
+        verificar_timeout_pacote(agora);
+
         while (k_msgq_get(&rx_queue, &byte, K_NO_WAIT) == 0) {
             processar_byte_rx(byte, agora);
         }
-        verificar_timeout_pacote(agora);
 
         int botao_estado_atual = gpio_pin_get(gpio_b, PIN_BOTAO);
         if (botao_estado_atual < 0) {

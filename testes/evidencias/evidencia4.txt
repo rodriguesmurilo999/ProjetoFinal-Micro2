@@ -1,0 +1,37 @@
+SAIDA ESPERADA — VERIFICACAO DE INTEGRIDADE
+
+Versao: comunicacao UART com sincronismo por botao, deteccao de colisao e
+verificacao de integridade (etapa 1.3).
+Esta descricao e a saida esperada, nao um resultado de teste executado.
+
+Formato de cada quadro:
+- Marcador de inicio: 0x7E.
+- Tamanho do payload: 1 a 32 bytes.
+- Payload: texto de teste da placa transmissora.
+- Checksum: XOR do byte de tamanho com todos os bytes do payload.
+- O receptor descarta quadros incompletos depois de 250 ms.
+
+Exemplo valido:
+- Payload: "A".
+- Quadro: 0x7E 0x01 0x41 0x40.
+- O LED vermelho do receptor pisca brevemente.
+
+Exemplo com checksum incorreto:
+- Payload: "A".
+- Quadro recebido: 0x7E 0x01 0x41 0x41.
+- O receptor rejeita o quadro e o LED vermelho permanece aceso por mais tempo.
+
+Quadro incompleto:
+- Se o receptor receber o marcador, o tamanho ou parte do payload e nao
+  receber o restante em 250 ms, ele descarta o quadro e sinaliza falha com
+  um pulso vermelho mais longo.
+
+Regressao esperada:
+- O sincronismo por botao e a alternancia TX/RX de aproximadamente 5 segundos
+  continuam funcionando.
+- Colisoes continuam indicadas por LED vermelho constante, com LEDs verde e
+  azul apagados; pressionar um botao sincroniza novamente as placas.
+- Depois da recuperacao, quadros validos voltam a ser aceitos.
+
+Registrar os resultados observados e anexar fotos, capturas ou videos somente
+depois de executar os testes com as placas.
